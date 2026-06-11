@@ -12,6 +12,9 @@ interface MindMapState {
   selectedId?: string;
   history: MindMapFile[];
   future: MindMapFile[];
+  searchQuery: string;
+  matchedNodeIds: string[];
+  currentMatchIndex: number;
   hydrate: () => Promise<void>;
   active: () => MindMapFile;
   selectFile: (id: string) => void;
@@ -26,6 +29,9 @@ interface MindMapState {
   selectNode: (id?: string) => void;
   undo: () => void;
   redo: () => void;
+  setSearch: (query: string) => void;
+  searchNext: () => void;
+  clearSearch: () => void;
 }
 
 export const useMindMapStore = create<MindMapState>((set, get) => ({
@@ -33,6 +39,9 @@ export const useMindMapStore = create<MindMapState>((set, get) => ({
   activeId: "",
   history: [],
   future: [],
+  searchQuery: "",
+  matchedNodeIds: [],
+  currentMatchIndex: -1,
   hydrate: async () => {
     const saved = await loadFiles();
     const files = saved.length ? saved : [defaultFile()];
@@ -67,6 +76,20 @@ export const useMindMapStore = create<MindMapState>((set, get) => ({
   },
   setTheme: (theme) => mutateActive(set, get, (file) => { file.theme = theme; }),
   selectNode: (id) => set({ selectedId: id }),
+  setSearch: (query) => {
+    if (!query.trim()) return set({ searchQuery: query, matchedNodeIds: [], currentMatchIndex: -1 });
+    const lower = query.toLowerCase();
+    const active = get().active();
+    const matched = active.nodes.filter((n) => (n.data?.label as string)?.toLowerCase().includes(lower)).map((n) => n.id);
+    set({ searchQuery: query, matchedNodeIds: matched, currentMatchIndex: matched.length ? 0 : -1 });
+  },
+  searchNext: () => {
+    const { matchedNodeIds, currentMatchIndex } = get();
+    if (!matchedNodeIds.length) return;
+    const next = (currentMatchIndex + 1) % matchedNodeIds.length;
+    set({ currentMatchIndex: next });
+  },
+  clearSearch: () => set({ searchQuery: "", matchedNodeIds: [], currentMatchIndex: -1 }),
   undo: () => { const history = get().history; const prev = history[history.length - 1]; if (!prev) return; set({ future: [get().active(), ...get().future], history: history.slice(0, -1), files: get().files.map((f) => f.id === prev.id ? prev : f) }); },
   redo: () => { const next = get().future[0]; if (!next) return; set({ history: [...get().history, get().active()], future: get().future.slice(1), files: get().files.map((f) => f.id === next.id ? next : f) }); }
 }));
